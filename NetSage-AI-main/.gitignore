@@ -1,0 +1,13 @@
+# Output files
+output/
+
+# Model files
+models/saved/
+
+# Python cache
+__pycache__/
+*.pyc
+data/
+logs/
+*.log
+.env
