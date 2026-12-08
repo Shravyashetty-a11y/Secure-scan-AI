@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SecureScan AI — Incoming Traffic & Anomaly Dashboard</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="dot"></span>
+      <h1>SecureScan AI</h1>
+      <span class="badge">Incoming Traffic (192.168.10.0/24)</span>
+    </div>
+    <button id="refreshBtn" class="btn">Refresh Data</button>
+  </header>
+
+  <main class="container">
+    <div id="errorBanner" class="error-banner hidden"></div>
+
+    <!-- KPI Cards -->
+    <section class="kpi-grid">
+      <div class="card kpi">
+        <span class="label">Total Incoming Traffic</span>
+        <strong id="totalIncoming" class="value">—</strong>
+        <span class="sub" id="splitInfo">Train / Test split</span>
+      </div>
+      <div class="card kpi">
+        <span class="label">Normal Traffic (Test Set)</span>
+        <strong id="normalCount" class="value green">—</strong>
+        <span class="sub">Isolation Forest (1 = Normal)</span>
+      </div>
+      <div class="card kpi">
+        <span class="label">Detected Anomalies (Test Set)</span>
+        <strong id="anomalyCount" class="value red">—</strong>
+        <span class="sub">Isolation Forest (-1 = Anomaly)</span>
+      </div>
+      <div class="card kpi">
+        <span class="label">Random Forest F1 (Weighted)</span>
+        <strong id="rfF1" class="value blue">—</strong>
+        <span class="sub" id="isoF1Sub">Isolation Forest F1: —</span>
+      </div>
+    </section>
+
+    <!-- Charts -->
+    <section class="charts-grid">
+      <div class="card">
+        <h2>Traffic Distribution (Test Set)</h2>
+        <div class="chart-wrap">
+          <canvas id="trafficChart"></canvas>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Detected Attack Types</h2>
+        <div class="chart-wrap">
+          <canvas id="attackChart"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- Model Evaluation Metrics -->
+    <section class="metrics-grid">
+      <div class="card">
+        <h2>Isolation Forest Evaluation</h2>
+        <div class="metric-row">
+          <div><span>Precision</span><strong id="isoPrecision">—</strong></div>
+          <div><span>Recall</span><strong id="isoRecall">—</strong></div>
+          <div><span>F1-Score</span><strong id="isoF1">—</strong></div>
+        </div>
+        <h3>Confusion Matrix (0 = Normal, 1 = Anomaly)</h3>
+        <table class="cm-table" id="isoCmTable">
+          <thead>
+            <tr><th>Actual \ Pred</th><th>Normal (0)</th><th>Anomaly (1)</th></tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <h2>Random Forest Evaluation</h2>
+        <div class="metric-row">
+          <div><span>Precision (Weighted)</span><strong id="rfPrecision">—</strong></div>
+          <div><span>Recall (Weighted)</span><strong id="rfRecall">—</strong></div>
+          <div><span>F1-Score (Weighted)</span><strong id="rfF1Card">—</strong></div>
+        </div>
+        <p class="note">Evaluated on 20% held-out incoming traffic test set.</p>
+      </div>
+    </section>
+
+    <!-- Attack Details Table -->
+    <section class="card">
+      <h2>Detected Attack Details (Per-Class Metrics)</h2>
+      <div class="table-wrap">
+        <table class="data-table" id="attackTable">
+          <thead>
+            <tr>
+              <th>Traffic / Attack Class</th>
+              <th>Precision</th>
+              <th>Recall</th>
+              <th>F1-Score</th>
+              <th>Support (Test Rows)</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>

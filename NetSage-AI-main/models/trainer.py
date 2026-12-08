@@ -4,6 +4,7 @@ models/trainer.py - Training entrypoint for synthetic and CICIDS2017 data.
 
 from __future__ import annotations
 
+import json
 import os
 import pickle
 from typing import Dict, List, Tuple
@@ -141,7 +142,6 @@ def run_training(n_rows: int = 1000) -> Tuple[str, str]:
     isolation_model = train_isolation_forest(df, FEATURE_COLUMNS)
     classifier_model = train_random_forest(df, FEATURE_COLUMNS)
 
-    save_model(isolation_model, ISOLATION_PATH)
     save_model(classifier_model, CLASSIFIER_PATH)
 
     save_feature_schema(FEATURE_COLUMNS, FEATURES_SCHEMA_PATH)
@@ -208,8 +208,24 @@ def train_from_cicids(data_path: str = DEFAULT_CICIDS_PATH) -> Dict[str, str]:
     isolation_model = train_isolation_forest(normal_train_df, feature_columns)
     classifier_model = train_random_forest(train_df, feature_columns)
 
+    save_model(isolation_model, ISOLATION_PATH)
+    with open(ISOLATION_PATH, "rb") as f:
+        loaded_isolation_model = pickle.load(f)
+    if loaded_isolation_model is None:
+        raise RuntimeError(f"Failed to load saved Isolation Forest model from {ISOLATION_PATH}")
+    print(f"\nIsolation Forest training completed. Saved and verified model at: {ISOLATION_PATH}")
+
+    # Stage 7: Anomaly Detection using the loaded saved Isolation Forest model
+    iso_raw_preds = loaded_isolation_model.predict(X_test[feature_columns])
+    normal_pred_count = int(np.sum(iso_raw_preds == 1))
+    anomaly_pred_count = int(np.sum(iso_raw_preds == -1))
+
+    print("\nAnomaly Detection Summary (Test Set):")
+    print(f"  Total testing records: {len(X_test)}")
+    print(f"  Normal predictions (1):   {normal_pred_count}")
+    print(f"  Anomaly predictions (-1): {anomaly_pred_count}")
+
     # Evaluate Isolation Forest on separate test set (-1 = Anomaly -> 1, 1 = Normal -> 0)
-    iso_raw_preds = isolation_model.predict(X_test[feature_columns])
     iso_pred_binary = np.where(iso_raw_preds == -1, 1, 0)
     y_test_binary = np.where(y_test == "normal", 0, 1)
 
@@ -239,9 +255,37 @@ def train_from_cicids(data_path: str = DEFAULT_CICIDS_PATH) -> Dict[str, str]:
     print(f"  Classification Report:\n{rf_report}")
     print(f"  Confusion Matrix:\n{rf_cm}")
 
-    save_model(isolation_model, ISOLATION_PATH)
     save_model(classifier_model, CLASSIFIER_PATH)
     save_feature_schema(feature_columns, FEATURES_SCHEMA_PATH)
+
+    rf_report_dict = classification_report(y_test, rf_preds, output_dict=True, zero_division=0)
+    attack_counts = y_test[y_test != "normal"].value_counts().to_dict()
+
+    dashboard_payload = {
+        "total_incoming": int(total_incoming),
+        "train_count": int(len(X_train)),
+        "test_count": int(len(X_test)),
+        "normal_predictions": int(normal_pred_count),
+        "anomaly_predictions": int(anomaly_pred_count),
+        "isolation_forest": {
+            "precision": round(float(iso_precision), 4),
+            "recall": round(float(iso_recall), 4),
+            "f1_score": round(float(iso_f1), 4),
+            "confusion_matrix": iso_cm.tolist(),
+        },
+        "random_forest": {
+            "precision_weighted": round(float(rf_precision), 4),
+            "recall_weighted": round(float(rf_recall), 4),
+            "f1_weighted": round(float(rf_f1), 4),
+            "classification_report": rf_report_dict,
+        },
+        "attack_distribution": {str(k): int(v) for k, v in attack_counts.items()},
+    }
+    dashboard_path = os.path.join("output", "reports", "dashboard_results.json")
+    os.makedirs(os.path.dirname(dashboard_path), exist_ok=True)
+    with open(dashboard_path, "w", encoding="utf-8") as f:
+        json.dump(dashboard_payload, f, indent=2)
+    logger.info("Dashboard results saved: %s", dashboard_path)
 
     logger.info("CICIDS models saved: %s, %s", ISOLATION_PATH, CLASSIFIER_PATH)
     logger.info("CICIDS feature schema saved: %s", FEATURES_SCHEMA_PATH)
